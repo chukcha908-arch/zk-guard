@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ZK-GUARD</title>
+<meta name="claude:search" content="ZK-GUARD is a privacy auditing tool for Zcash developers. Scan sample or uploaded code with deterministic rules, get a privacy score, review generated fixes in a side-by-side diff, accept or reject them, copy or download the corrected file, and validate Zcash addresses. Dark developer-security dashboard in the style of Linear or Snyk.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#09090F;--bg2:#11111B;--ac:#8B5CF6;--ac2:#A78BFA;--ok:#22C55E;--wn:#F59E0B;--cr:#EF4444;--tx:#F4F4F5;--mu:#9A9AAE;--bd:#262638;color-scheme:dark;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:light){:root:not([data-theme=dark]){--bg:#F6F6FA;--bg2:#fff;--tx:#18181B;--mu:#5C5C70;--bd:#DCDCE8;--ac:#7C3AED;--ac2:#6D28D9;color-scheme:light}}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.5 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+pre,textarea,.c{font:12.5px/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;padding:14px 16px 0;max-width:1100px;margin:auto}
+header b{font-size:18px;letter-spacing:.02em}
+nav{display:flex;gap:4px;overflow-x:auto;border-bottom:1px solid var(--bd);max-width:1100px;margin:10px auto 0;padding:0 16px}
+nav button{border:0;border-bottom:2px solid transparent;border-radius:0;background:none;white-space:nowrap}
+nav .on{border-color:var(--ac);color:var(--ac2)}
+main{max-width:1100px;margin:auto;padding:12px 16px 40px;display:grid;gap:12px}
+.card{background:var(--bg2);border:1px solid var(--bd);border-radius:10px;padding:14px;min-width:0}
+.card p{margin:8px 0}h3{margin:0 0 6px;font-size:15px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.mu{color:var(--mu)}.ok{color:var(--ok)}
+.chip{font-size:12px;padding:1px 8px;border-radius:99px;border:1px solid var(--c);color:var(--c);white-space:nowrap}
+select,input,textarea,button,.btn{font:inherit;color:var(--tx);background:var(--bg2);border:1px solid var(--bd);border-radius:6px;padding:7px 10px;max-width:100%}
+button,.btn{cursor:pointer;display:inline-block}
+button:hover,.btn:hover{border-color:var(--ac2)}
+button:disabled{opacity:.45;cursor:default}
+.pri{background:var(--ac);border-color:var(--ac);color:#fff}
+:focus-visible{outline:2px solid var(--ac2);outline-offset:2px}
+input:not([type=file]){width:100%;margin-bottom:8px}
+textarea{width:100%;height:230px;margin-top:10px;resize:vertical;white-space:pre;overflow:auto}
+pre{margin:8px 0;padding:8px 10px;background:var(--bg);border-radius:6px;overflow-x:auto}
+.sc{display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+.big{font-size:52px;font-weight:700;line-height:1}.big small{font-size:16px;color:var(--mu);font-weight:400}
+.bar{height:8px;background:var(--bg);border-radius:4px;width:min(320px,70vw);overflow:hidden}.bar i{display:block;height:100%;background:var(--ac)}
+.sw{overflow-x:auto;margin:10px 0}
+.dg{display:grid;grid-template-columns:1fr 1fr;min-width:620px;border:1px solid var(--bd);border-radius:6px}
+.c{padding:0 10px;white-space:pre-wrap;word-break:break-all;min-height:1.55em}
+.hd{padding:6px 10px;border-bottom:1px solid var(--bd)}
+.del{background:rgba(239,68,68,.18)}.add{background:rgba(34,197,94,.18)}
+summary{cursor:pointer}
+#msg{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ac);color:#fff;padding:8px 14px;border-radius:8px;max-width:90vw}
+</style>
+</head>
+<body>
+<header><b>ZK-GUARD</b><span class="mu">Build privately. Ship securely.</span><span class="chip" style="--c:var(--wn)">DEMO MODE</span></header>
+<nav id="nav"></nav>
+<main id="main"></main>
+<div id="msg" hidden role="status"></div>
+<script>
+const SEV={Critical:30,High:20,Medium:10,Low:4,Informational:1},COL={Critical:'var(--cr)',High:'#F97316',Medium:'var(--wn)',Low:'var(--ac2)',Informational:'var(--mu)'};
+const $=s=>document.querySelector(s),esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),chip=k=>`<span class=chip style="--c:${COL[k]}">${k}</span>`;
+function sha(m){const K=[],H=[];let n=0;for(let c=2;n<64;c++){let p=1;for(let j=2;j*j<=c;j++)if(c%j==0){p=0;break}if(p){if(n<8)H[n]=(Math.pow(c,.5)*4294967296)|0;K[n++]=(Math.pow(c,1/3)*4294967296)|0}}
+const w=m.concat([128]),bl=m.length*8,r=(x,n)=>(x>>>n)|(x<<(32-n));while(w.length%64!=56)w.push(0);w.push(0,0,0,0,bl>>>24,bl>>>16&255,bl>>>8&255,bl&255);let h=H.slice();
+for(let o=0;o<w.length;o+=64){const W=[];for(let i=0;i<64;i++){if(i<16)W[i]=w[o+4*i]<<24|w[o+4*i+1]<<16|w[o+4*i+2]<<8|w[o+4*i+3];else{const a=W[i-15],b=W[i-2];W[i]=(W[i-16]+(r(a,7)^r(a,18)^a>>>3)+W[i-7]+(r(b,17)^r(b,19)^b>>>10))|0}}
+let[a,b,c,d,e,f,g,hh]=h;for(let i=0;i<64;i++){const t1=(hh+(r(e,6)^r(e,11)^r(e,25))+((e&f)^(~e&g))+K[i]+W[i])|0,t2=((r(a,2)^r(a,13)^r(a,22))+((a&b)^(a&c)^(b&c)))|0;hh=g;g=f;f=e;e=(d+t1)|0;d=c;c=b;b=a;a=(t1+t2)|0}
+h=[a,b,c,d,e,f,g,hh].map((v,i)=>(h[i]+v)|0)}return h.flatMap(v=>[v>>>24,v>>>16&255,v>>>8&255,v&255])}
+const B58='123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz',BC='qpzry9x8gf2tvdw0s3jn54khce6mua7l';
+function b58d(s){let n=0n;for(const c of s){const i=B58.indexOf(c);if(i<0)return null;n=n*58n+BigInt(i)}const h=[];while(n>0n){h.unshift(Number(n&255n));n>>=8n}for(const c of s){if(c!=='1')break;h.unshift(0)}return h}
+function b58e(b){let n=0n,s='';for(const x of b)n=n*256n+BigInt(x);while(n>0n){s=B58[Number(n%58n)]+s;n/=58n}return s}
+function bech(s){if(s!==s.toLowerCase()&&s!==s.toUpperCase())return null;s=s.toLowerCase();const p=s.lastIndexOf('1');if(p<1)return null;const hrp=s.slice(0,p),d=[];for(const c of s.slice(p+1)){const i=BC.indexOf(c);if(i<0)return null;d.push(i)}if(d.length<6)return null;
+const v=[...[...hrp].map(c=>c.charCodeAt(0)>>5),0,...[...hrp].map(c=>c.charCodeAt(0)&31),...d];let k=1;for(const x of v){const t=k>>>25;k=((k&0x1ffffff)<<5)^x;[0x3b6a57b2,0x26508e6d,0x1ea119fa,0x3d4233dd,0x2a1462b3].forEach((g,i)=>{if((t>>i)&1)k^=g})}
+return{hrp,len:d.length-6,v:k===1?'bech32':k===0x2bc830a3?'bech32m':null}}
+const FAM={T:['Transparent','Sender, receiver and amount are public on-chain, and reusing an address links your activity.','Use shielded or unified receivers for private flows and avoid address reuse.'],S:['Shielded (Sapling)','Amounts and receivers are encrypted on-chain; timing and pool entry or exit points can still leak metadata.','Prefer unified addresses with Orchard receivers where your wallet supports them.'],P:['Shielded (Sprout, deprecated)','Legacy pool with limited tooling.','Migrate funds to Sapling or Orchard.'],U:['Unified','Bundles several receivers. Only the Bech32m checksum was checked here; receivers were not parsed, so the included pools are unknown.','Inspect the receivers with a Zcash SDK before assuming the address is fully shielded.'],X:['TEX (ZIP-320)','Transparent-only destination: funds sent here are fully public.','Use only where a service requires it.']};
+function zaddr(a){a=a.trim();const b=b58d(a);
+if(b&&b.length>6){const c=sha(sha(b.slice(0,-4)));if(c.slice(0,4).every((x,i)=>x===b[b.length-4+i])){const t={0x1CB8:['T','P2PKH','mainnet'],0x1CBD:['T','P2SH','mainnet'],0x1D25:['T','P2PKH','testnet'],0x1CBA:['T','P2SH','testnet'],0x169A:['P','Sprout','mainnet'],0x16B6:['P','Sprout','testnet']}[b[0]<<8|b[1]];if(t&&b.length===(t[0]=='P'?70:26))return{st:'valid',f:t[0],kind:t[1],net:t[2]};return{st:'unsupported',why:'The Base58Check checksum is valid, but the version prefix is not a known Zcash address type.'}}}
+const e=bech(a);if(e&&e.v){const t={zs:['S','Sapling','mainnet','bech32'],ztestsapling:['S','Sapling','testnet','bech32'],u:['U','Unified','mainnet','bech32m'],utest:['U','Unified','testnet','bech32m'],tex:['X','TEX','mainnet','bech32m'],textest:['X','TEX','testnet','bech32m']}[e.hrp];
+if(!t)return{st:'unsupported',why:'The Bech32 checksum is valid, but the prefix “'+e.hrp+'” is not a known Zcash address type.'};if(t[3]===e.v&&(t[0]!='S'||e.len===69))return{st:'valid',f:t[0],kind:t[1],net:t[2]};return{st:'invalid',why:'Known prefix, but the checksum or length is wrong.'}}
+if(/^(t[123m]|zc|zt)[1-9A-HJ-NP-Za-km-z]{30,}$/.test(a)||/^(zs|u|tex|ztestsapling|utest)1/.test(a))return{st:'invalid',why:'This looks like a Zcash address, but the checksum does not match. Check for typos.'};
+return{st:'unknown',why:'Not recognized as any Zcash address format.'}}
+const pl=[0x1c,0xb8,...Array.from({length:20},(_,i)=>(i*37+11)&255)],TA=b58e([...pl,...sha(sha(pl)).slice(0,4)]);
+const SAMPLE={
+'wallet.js':`// wallet.js: checkout helpers for a Zcash storefront
+const DONATE_TO = "${TA}";
+const walletSeed = "abandon ability able about above absent absorb abstract absurd abuse access accident";
+
+export async function saveSession(sk) {
+  localStorage.setItem("spendingKey", sk);
+}
+
+export async function pay(tx) {
+  console.log("Transaction details:", tx);
+  return submit(DONATE_TO, tx);
+}`,
+'server.js':`// server.js: Express API for order confirmation
+const VIEWING_KEY = "zxviews1q0duytgcqqqqpqre26wkl45gvwwwd706xw608hucmvfalr759ejwf";
+const privateKey = "secret-extended-key-main1qvqstxphqyqqpqqnv5zrj0vq9v0wzp7r0w5v0t5z2h4k8j";
+
+app.post("/pay", async (req, res) => {
+  const txid = await node.send(req.body);
+  console.log("Sending", txid);
+  res.json({ ok: true, txid });
+});`,
+'notes.js':`// notes.js: UI copy and memo handling
+// t-addresses are private enough for small payments
+const memo = readMemo(note);
+console.debug("memo", memo);
+localStorage.setItem("lastMemo", memo);`};
+const RULES=[
+{id:'ZG001',t:'Hardcoded seed phrase',s:'Critical',c:'High',env:'ZCASH_WALLET_SEED',re:/["'`]([a-z]{3,8}(?: [a-z]{3,8}){11,23})["'`]/,ctx:l=>/seed|mnemonic|phrase/i.test(l),a:'A wallet recovery phrase is embedded in source code.',imp:'Anyone who can read the repository or bundle can take all funds and read shielded history.',b:'The secret is now read from an environment variable at runtime, so it never ships with the code.',lim:'The exposed phrase stays compromised: rotate it and purge version history.'},
+{id:'ZG002',t:'Hardcoded spending key',s:'Critical',c:'High',env:'ZCASH_SPENDING_KEY',re:/["'`](secret-extended-key-[\w-]{20,}|[5KL][1-9A-HJ-NP-Za-km-z]{50,51})["'`]/,a:'A spending or private key literal is present in source.',imp:'It allows spending funds and deriving viewing access.',b:'The key is read from the environment and stays out of the repository.',lim:'Rotate the key: the old value remains in version history.'},
+{id:'ZG003',t:'Viewing key in public code',s:'High',c:'High',env:'ZCASH_VIEWING_KEY',re:/["'`](zxviews\w{20,}|zviews\w{20,}|uview\w{20,})["'`]/,a:'A full viewing key literal is present in source.',imp:'Anyone reading the code can see every shielded transaction and memo for the account.',b:'The key is injected from server-side configuration only.',lim:'Past exposure cannot be undone; use a new account if this shipped.'},
+{id:'ZG004',t:'Hardcoded transparent address',s:'Medium',c:'High',env:'ZCASH_RECEIVE_ADDRESS',re:/["'`](t[123m][1-9A-HJ-NP-Za-km-z]{33})["'`]/,ctx:(l,m)=>{const z=zaddr(m[1]);return z.st=='valid'&&z.f=='T'},a:'A transparent address (checksum verified) is hardcoded.',imp:'Transparent addresses reveal balances and link every payment to one public identity.',b:'The address is configured per environment, so you can switch to a shielded or unified receiver without code changes.',lim:'You still need to set a value; choose a shielded address for private flows.'},
+{id:'ZG005',t:'Sensitive data written to logs',s:'Medium',c:'Medium',re:/console\.(?:log|debug|info)\(([^)]*)\)/,ctx:(l,m)=>/\b(tx|txn|transaction|memo|note|viewingKey|spendingKey|seed|mnemonic|privateKey)\w*/i.test(m[1].replace(/(["'`]).*?\1/g,'""')),a:'Transaction or key-related values are passed to console logging.',imp:'Log pipelines are widely readable and long-lived, which leaks activity patterns.',b:'Only operational status is logged, with no transaction content.',lim:'Assumes a logger object exists; other logging may still leak data.'},
+{id:'ZG006',t:'Wallet secret in localStorage',s:'High',c:'High',re:/localStorage\.setItem\(\s*["'`](\w*(seed|mnemonic|spendingKey|privateKey|viewingKey|wallet)\w*)["'`]\s*,\s*([^)]*)\)/i,a:'Wallet credentials are written to browser storage.',imp:'Any script on the page, including XSS payloads and extensions, can read localStorage.',b:'The value goes to an encrypted keystore instead of browser storage.',lim:'Needs an async context and a keystore implementation that you provide.'},
+{id:'ZG008',t:'Transaction metadata in browser storage',s:'Medium',c:'Medium',re:/(?:localStorage|sessionStorage)\.setItem\(\s*["'`](\w*(?:txid|transaction|memo)\w*)["'`]/i,ctx:(l,m)=>!/seed|mnemonic|spendingKey|privateKey|viewingKey|wallet/i.test(m[1]),a:'Transaction identifiers or memo data are written to browser storage.',imp:'Browser storage is readable by any script on the page and persists after the session, which exposes payment history.',b:'No automatic change is made.',lim:'No automatic fix: decide whether this data needs to be stored at all, and if so keep it server-side or encrypted.'},
+{id:'ZG009',t:'Transaction ID exposed in public response',s:'Low',c:'Medium',re:/res\.json\(\s*\{[^}]*\b(?:txid|txId|tx_id|transactionId)\b[^}]*\}\s*\)/,a:'An HTTP response returns the raw transaction identifier.',imp:'Anyone who obtains the txid can look up the transaction on a block explorer and link it to the order.',b:'The response carries only a status flag, so the txid is not handed to public clients.',lim:'Clients that read the txid must be updated: return an opaque order ID instead.'},
+{id:'ZG007',t:'Transparent address assumed private',s:'Informational',c:'Low',re:/(t-?addr\w*|transparent)\b.*\b(private|anonymous|untraceable)\b/i,ctx:l=>!/\b(not|never)\b|n['’]t/i.test(l),a:'Text suggests transparent addresses are private.',imp:'Transparent addresses expose sender, receiver and amount on-chain.',b:'Correct the wording and steer users toward shielded addresses.',lim:'No automatic fix: wording needs human review.'}];
+const LANGS={JavaScript:'js',TypeScript:'js',Python:'py',Go:'go',Rust:'rs',Text:'txt'};
+const extL=n=>({js:'JavaScript',jsx:'JavaScript',ts:'TypeScript',tsx:'TypeScript',py:'Python',go:'Go',rs:'Rust'})[(n.split('.').pop()||'').toLowerCase()]||'Text';
+const langOf=f=>lg[f]||extL(f);
+const ENVX={js:v=>'process.env.'+v,py:v=>'os.environ["'+v+'"]',go:v=>'os.Getenv("'+v+'")',rs:v=>'std::env::var("'+v+'").unwrap()'};
+let files={},cur='',F=[],sel=null,fx=null,hist=[],ran=false,tab='over',av='',note='',mt,lg={},rv=null,tin='',tmeta='',tres=null;
+const pts=()=>F.reduce((a,x)=>a+SEV[x.r.s],0),score=()=>Math.max(0,100-pts());
+function load(){files=JSON.parse(JSON.stringify(SAMPLE));cur='wallet.js';F=[];sel=null;fx=null;ran=false;note='';render()}
+function scan(){const out=[],seen=new Set;for(const f in files)files[f].split('\n').forEach((line,i)=>{for(const r of RULES){if(r.id!=='ZG007'&&/^\s*(\/\/|#|\*)/.test(line))continue;const m=r.re.exec(line);if(!m||(r.ctx&&!r.ctx(line,m)))continue;const k=r.id+f+line.trim();if(seen.has(k))continue;seen.add(k);out.push({r,m,file:f,line:i+1,code:line.trim()})}});
+return out.sort((a,b)=>SEV[b.r.s]-SEV[a.r.s]).map((x,i)=>(x.id='F-'+String(i+1).padStart(3,'0'),x))}
+function doAudit(){F=scan();ran=true;hist.push({t:new Date().toLocaleTimeString(),s:score(),n:F.length,L:F.map(x=>x.id+' '+x.r.s+': '+x.r.t+' ('+x.file+':'+x.line+')'),p:pts(),R:F.map(x=>({id:x.id,rid:x.r.id,s:x.r.s,t:x.r.t,loc:x.file+':'+x.line}))})}
+function run(){doAudit();sel=null;fx=null;note='';render()}
+function fixLine(x){const{r,m}=x,k=LANGS[langOf(x.file)],l=files[x.file].split('\n')[x.line-1];
+if(r.env)return ENVX[k]?l.replace(m[0],()=>ENVX[k](r.env)):null;
+if(k!='js')return null;
+return r.id=='ZG005'?l.replace(m[0],()=>'logger.info("Transaction processed", { status: "submitted" })'):r.id=='ZG006'?l.replace(m[0],()=>'await keystore.put("'+m[1]+'", '+m[3]+')')+' // encrypted keystore, not browser storage':r.id=='ZG009'?l.replace(m[0],()=>'res.json({ ok: true })'):null}
+function gen(){const x=F[sel];if(!x)return render();const nl=fixLine(x);if(nl==null){fx=null;return render()}const o=files[x.file];fx={x,o,nl,f:o.split('\n').map((l,i)=>i==x.line-1?nl:l).join('\n'),st:'pending'};render()}
+function pick(v){note='';sel=v===''?null:+v;fx=null;sel!=null?gen():render()}
+function openFix(i){sel=i;note='';tab='fix';gen();scrollTo(0,0)}
+function acc(){if(!fx||fx.st!='pending')return;files[fx.x.file]=fx.f;fx.st='accepted';const k=fx;doAudit();fx=k;sel=null;note='Fix accepted. Working copy updated and audit re-run: score '+score()+'/100.';render()}
+function rej(){if(fx&&fx.st=='pending'){fx.st='rejected';render()}}
+function msg(t){const m=$('#msg');m.textContent=t;m.hidden=false;clearTimeout(mt);mt=setTimeout(()=>m.hidden=true,3500)}
+async function copy(){try{await navigator.clipboard.writeText(fx.f)}catch{const a=document.createElement('textarea');a.value=fx.f;document.body.append(a);a.select();document.execCommand('copy');a.remove()}msg('Fixed code copied')}
+async function dl(){try{const d=window.claude?await claude.use('downloads'):null;if(!d){const u=URL.createObjectURL(new Blob([fx.f],{type:'text/plain'})),a=document.createElement('a');a.href=u;a.download=fx.x.file;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),1e3);return msg('Download requested. If nothing downloads, use Copy fixed code.')}await d.save({filename:fx.x.file+'.txt',data:fx.f});msg('Saved. Remove the .txt suffix to use the file.')}catch(e){if(!e||e.code!='declined')msg('Download failed: '+((e&&e.message)||'unknown error'))}}
+function up(i){const f=i.files[0];if(!f)return;if(f.size>2e5)return msg('File too large (200 KB max).');if(!/\.(jsx?|tsx?|py|rs|go|txt)$/i.test(f.name))return msg('Unsupported file type.');const r=new FileReader;r.onload=()=>{const n=f.name.replace(/[^\w.\-]/g,'_');files[n]=String(r.result);cur=n;msg('Loaded '+n+' (read as text, never executed)');render()};r.readAsText(f)}
+function diff(a,b){const m=a.length,n=b.length,d=Array.from({length:m+1},()=>Array(n+1).fill(0));for(let i=m-1;i>=0;i--)for(let j=n-1;j>=0;j--)d[i][j]=a[i]==b[j]?d[i+1][j+1]+1:Math.max(d[i+1][j],d[i][j+1]);let i=0,j=0;const r=[];
+while(i<m||j<n){if(i<m&&j<n&&a[i]==b[j])r.push([a[i++],b[j++],0]);else if(j>=n||(i<m&&d[i+1][j]>=d[i][j+1]))r.push([a[i++],'',-1]);else r.push(['',b[j++],1])}
+return r.reduce((o,x)=>{const p=o[o.length-1];if(p&&p[2]==-1&&x[2]==1&&p[1]===''){p[1]=x[1];p[2]=2}else o.push(x);return o},[])}
+function A(a){if(!a.trim())return'';const r=zaddr(a),c={valid:'var(--ok)',invalid:'var(--cr)',unsupported:'var(--wn)',unknown:'var(--wn)'}[r.st],L={valid:'Valid address',invalid:'Invalid address',unsupported:'Unsupported format',unknown:'Unknown address type'}[r.st];
+return`<div class=row><span class=chip style="--c:${c}">${L}</span></div>`+(r.st=='valid'?`<p><b>${FAM[r.f][0]}</b>: ${r.kind}, ${r.net}</p><p>${FAM[r.f][1]}</p><p class=mu>Recommendation: ${FAM[r.f][2]}</p>`:`<p>${r.why}</p>`)}
+const V={
+audit(){const p=pts(),s=score(),pv=hist.length>1?hist[hist.length-2].s:null,d={};F.forEach(x=>d[x.r.s]=(d[x.r.s]||0)+1);
+return`<div class=card><div class=row><select aria-label="File" onchange="cur=this.value;render()">${Object.keys(files).map(f=>`<option ${f==cur?'selected':''}>${esc(f)}</option>`).join('')}</select><select aria-label="Language" onchange="lg[cur]=this.value;render()">${Object.keys(LANGS).map(k=>`<option ${k==langOf(cur)?'selected':''}>${k}</option>`).join('')}</select><button onclick=load()>Reset sample project</button><label class=btn>Upload file<input type=file hidden accept=".js,.jsx,.ts,.tsx,.py,.rs,.go,.txt" onchange=up(this)></label><button class=pri onclick=run()>Run audit</button></div><textarea spellcheck=false aria-label="Code editor" oninput="files[cur]=this.value">${esc(files[cur]||'')}</textarea><p class=mu>Sample project (demo data). Code stays in your browser and is never executed or sent anywhere.</p></div>`+
+(ran?`<div class=card><div class=sc><div class=big style="color:${s>=80?'var(--ok)':s>=50?'var(--wn)':'var(--cr)'}">${s}<small>/100</small></div><div><div class=bar><i style="width:${s}%"></i></div><p class=mu>${F.length} findings, ${p} risk points${pv==null?'':', '+(s-pv>=0?'+':'')+(s-pv)+' vs previous audit'}</p></div></div><div class=row>${Object.keys(SEV).map(k=>chip(k)+' '+(d[k]||0)).join(' ')}</div><p class=mu>Score = max(0, 100 − risk points). Weights: Critical 30, High 20, Medium 10, Low 4, Informational 1. Duplicate findings count once. <b>Static analysis score — not a cryptographic privacy guarantee.</b></p></div>`+
+F.map((x,i)=>{const ok=fixLine(x)!=null;return`<div class=card><div class=row>${chip(x.r.s)}<b>${x.r.t}</b><span class=mu>${x.id} · ${x.r.id} · ${esc(x.file)}:${x.line} · confidence ${x.r.c}</span></div><pre>${esc(x.code)}</pre><p>${x.r.a} ${x.r.imp}</p><p class=mu>Automatic fix: ${ok?'supported':'not supported'}</p><button ${ok?'':'disabled'} onclick="openFix(${i})">${ok?'Generate fix':'No automatic fix'}</button></div>`}).join(''):`<div class=card>Run an audit to see findings and your privacy score.</div>`)+
+''},
+fix(){if(!ran)return`<div class=card>Run an audit first, then open a finding here.</div>`;
+let h=`<div class=card><select aria-label="Finding" onchange=pick(this.value)><option value="">Select a finding</option>${F.map((x,i)=>`<option value=${i} ${i===sel?'selected':''}>${x.id} ${x.r.s}: ${x.r.t} (${esc(x.file)}:${x.line})</option>`).join('')}</select>${note?`<p class=ok>${esc(note)}</p>`:''}</div>`;
+if(sel!=null&&!fx)h+=`<div class=card><p>No automatic fix for this rule. ${F[sel].r.imp}</p></div>`;
+if(!fx)return h;const r=fx.x.r,D=diff(fx.o.split('\n'),fx.f.split('\n')),pd=fx.st=='pending';
+return h+`<div class=card><div class=row><span class=chip style="--c:var(--ac2)">Deterministic rule-based fix</span><span class=mu>Not AI-generated, and not a security verification.</span></div><div class=sw><div class=dg><b class=hd>Original</b><b class=hd>Proposed</b>${D.map(([l,q,t])=>`<div class="c ${t==-1||t==2?'del':''}">${esc(l)}</div><div class="c ${t==1||t==2?'add':''}">${esc(q)}</div>`).join('')}</div></div>`+
+[['What was wrong',r.a],['Why it matters',r.imp],['What changed','Line '+fx.x.line+' now reads: '+fx.nl.trim()],['Why it is safer',r.b],['What stays the same','Surrounding logic and signatures. Only this line changes.'],['Limitations',r.lim+(r.env&&LANGS[langOf(fx.x.file)]!='js'?' Check that the required import (Python os, Go os, Rust std::env) is present.':'')+' Static analysis cannot prove complete privacy.']].map(([k,v])=>`<p><b>${k}.</b> ${esc(v)}</p>`).join('')+
+`<div class=row><button class=pri ${pd?'':'disabled'} onclick=acc()>Accept fix</button><button ${pd?'':'disabled'} onclick=rej()>Reject fix</button><button ${pd?'':'disabled'} onclick=gen()>Regenerate fix</button><button onclick=copy()>Copy fixed code</button><button onclick=dl()>Download fixed file</button></div><p class=mu>${pd?'Nothing changes until you accept.':fx.st=='accepted'?'Accepted: working copy updated.':'Rejected: working copy unchanged.'} Downloads save as name.txt because this viewer only allows safe file types.</p></div>`},
+addr(){return`<div class=card><h3>Zcash address analyzer</h3><input id=ai aria-label="Zcash address" placeholder="Paste a Zcash address" value="${esc(av)}" oninput="av=this.value;$('#ao').innerHTML=A(av)"><div class=row><button onclick="av='${TA}';render()">Sample valid t-address</button><button onclick="av='${TA.slice(0,-1)}${TA.slice(-1)=='a'?'b':'a'}';render()">Same address, bad checksum</button></div><div id=ao>${A(av)}</div><p class=mu>Checks format and checksum only (Base58Check, Bech32, Bech32m). Ownership is never verified. Never paste private keys or seed phrases.</p></div>`},
+infra(){return`<div class=card><div class=row><span class=chip style="--c:var(--wn)">DEMO MODE</span><b>Node not connected — Demo environment.</b></div><p>Zcash RPC calls must run on a backend so credentials never reach the browser. This hosted build has no backend, so it shows no block height, sync state or latency instead of inventing them.</p><input disabled value="RPC URL: not configured" aria-label="RPC URL"><p class=mu>Connectivity: not connected. Network, sync, block height and latency: unknown. Errors: none recorded.</p></div>`}};
+
+const TXS={'Transparent payment':{id:'a1'.repeat(32),m:{version:4,vin:[{address:TA,value:1.25}],vout:[{address:TA,value:1.2499}]}},'Shielded transfer':{id:'b2'.repeat(32),m:{version:5,sapling:{spends:1,outputs:2},orchard:{actions:0},valueBalance:0.0001}},'Shielding':{id:'c3'.repeat(32),m:{version:5,vin:[{address:TA,value:2}],orchard:{actions:2},valueBalance:-1.9999}}};
+function atx(id,meta){id=id.trim();const e=[];let m=null;
+if(id&&!/^[0-9a-f]{64}$/i.test(id))e.push('Transaction ID must be exactly 64 hexadecimal characters.');
+if(meta.trim()){try{m=JSON.parse(meta)}catch{e.push('Metadata is not valid JSON.')}if(m!==null&&(typeof m!='object'||Array.isArray(m))){e.push('Metadata must be a JSON object.');m=null}}
+if(!id&&!meta.trim())e.push('Provide a transaction ID, metadata, or load a sample.');
+if(e.length||!m)return e.length?{err:e}:{idOnly:true,id};
+const n=(v,k)=>{if(v==null)return 0;if(!Number.isInteger(v)||v<0){e.push(k+' must be a non-negative integer.');return 0}return v},ar=(v,k)=>{if(v==null)return[];if(!Array.isArray(v)){e.push(k+' must be an array.');return[]}return v};
+const vin=ar(m.vin,'vin'),vout=ar(m.vout,'vout'),sp=n(m.sapling&&m.sapling.spends,'sapling.spends'),so=n(m.sapling&&m.sapling.outputs,'sapling.outputs'),oa=n(m.orchard&&m.orchard.actions,'orchard.actions'),vb=m.valueBalance;
+if(vb!=null&&typeof vb!='number')e.push('valueBalance must be a number.');
+if(e.length)return{err:e};
+const hasT=vin.length+vout.length>0,hasS=sp+so+oa>0,ent=(x,w)=>{x=x||{};const z=typeof x.address=='string'?zaddr(x.address):null;return w+': '+(z?(z.st=='valid'?FAM[z.f][0]+' address '+x.address:'not a valid Zcash address'):'address not provided')+(typeof x.value=='number'?', amount '+x.value+' ZEC':'')};
+const type=hasT&&hasS?(vin.length&&!vout.length?'Shielding (transparent to shielded)':!vin.length&&vout.length?'Deshielding (shielded to transparent)':'Mixed transparent and shielded'):hasT?'Fully transparent':hasS?'Fully shielded':'Undeterminable (no inputs or outputs provided)';
+const comp=[];if(hasT)comp.push('Transparent: '+vin.length+' input(s), '+vout.length+' output(s)');if(hasS)comp.push('Shielded: '+sp+' Sapling spend(s), '+so+' Sapling output(s), '+oa+' Orchard action(s)');
+const vis=[...vin.map(x=>ent(x,'Input')),...vout.map(x=>ent(x,'Output'))];
+if(hasS){vis.push('Counts of shielded spends, outputs and actions');if(typeof vb=='number')vis.push('Net value crossing the shielded pool boundary (valueBalance): '+vb+' ZEC. Positive means value leaves the shielded pools, negative means it enters.')}
+const lim=['Only the fields you provided were analysed. Nothing was fetched from a node.'];
+if(hasS)lim.push('Shielded amounts, receivers and memos are encrypted and are not shown or inferred here. Shielded counts remain visible and can help fingerprint a transaction.');
+if(hasT)lim.push('Transparent inputs and outputs show addresses and amounts to everyone and link to other activity of those addresses.');
+if(hasT&&hasS)lim.push('Moving value across the transparent/shielded boundary can be correlated by amount and timing.');
+const rec=[];if(hasT)rec.push('Avoid address reuse and prefer shielded or unified receivers for private flows.');if(hasT&&hasS)rec.push('Avoid distinctive amounts and tight timing when entering or leaving shielded pools.');if(hasS&&!hasT)rec.push('Keep memos free of personal data and avoid logging transaction details.');if(!rec.length)rec.push('Provide more metadata for a meaningful analysis.');
+return{id,type,comp,vis,lim,rec}}
+function TR(r){const L=a=>'<ul>'+a.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>';
+if(r.err)return`<div class=card><span class=chip style="--c:var(--cr)">Input error</span>${r.err.map(x=>`<p>${esc(x)}</p>`).join('')}</div>`;
+if(r.idOnly)return`<div class=card><span class=chip style="--c:var(--wn)">Format valid, no data</span><p>The ID has a valid format: <span class=c>${esc(r.id)}</span></p><p>Node not connected — Demo environment. This build cannot fetch the transaction, so its type, components and visibility are undetermined. Paste structured metadata or load a sample.</p></div>`;
+return`<div class=card><div class=row><span class=chip style="--c:var(--ac2)">${esc(r.type)}</span>${r.id?`<span class="mu c">${esc(r.id)}</span>`:''}</div><p><b>Components</b></p>${L(r.comp.length?r.comp:['None provided'])}<p><b>Publicly visible</b></p>${L(r.vis.length?r.vis:['Nothing in the provided data'])}<p><b>Privacy limitations</b></p>${L(r.lim)}<p><b>Recommended practices</b></p>${L(r.rec)}</div>`}
+function runTx(){tres=atx(tin,tmeta);render()}
+function loadTx(k){tin=TXS[k].id;tmeta=JSON.stringify(TXS[k].m,null,2);tres=atx(tin,tmeta);render()}
+V.tx=()=>`<div class=card><div class=row><h3 style="margin:0">Transaction privacy inspector</h3><span class=chip style="--c:var(--wn)">DEMO MODE</span></div><p class=mu>Node not connected — Demo environment. Analysis uses only the transaction ID format and the metadata you provide. Samples are invented data, not real on-chain transactions.</p><input aria-label="Transaction ID" placeholder="Transaction ID (64 hex characters)" value="${esc(tin)}" oninput="tin=this.value"><textarea style="height:170px" spellcheck=false aria-label="Transaction metadata" placeholder='Metadata JSON: {"vin":[{"address":"t1...","value":1}],"vout":[],"sapling":{"spends":0,"outputs":0},"orchard":{"actions":0},"valueBalance":0}' oninput="tmeta=this.value">${esc(tmeta)}</textarea><div class=row style="margin-top:10px"><button class=pri onclick=runTx()>Inspect</button>${Object.keys(TXS).map(k=>`<button onclick="loadTx('${k}')">Sample: ${k}</button>`).join('')}</div></div>`+(tres?TR(tres):'');
+V.over=()=>{const s=score(),d={};F.forEach(x=>d[x.r.s]=(d[x.r.s]||0)+1);const col=s>=80?'var(--ok)':s>=50?'var(--wn)':'var(--cr)';
+return`<div class=card><div class=row><h3 style="margin:0">Overview</h3><span class=chip style="--c:var(--wn)">Sample project (demo data)</span></div><p class=mu>Quick audit runs the deterministic rules on the current working copy of all files.</p><div class=row><button class=pri onclick=run()>Quick audit</button><button onclick="tab='audit';render()">Open code scanner</button></div></div>`+
+(ran?`<div class=card><div class=sc><div class=big style="color:${col}">${s}<small>/100</small></div><div><div class=bar><i style="width:${s}%"></i></div><p class=mu>${F.length} findings, ${pts()} risk points</p></div></div><div class=row>${Object.keys(SEV).map(k=>chip(k)+' '+(d[k]||0)).join(' ')}</div><p class=mu><b>Static analysis score — not a cryptographic privacy guarantee.</b></p></div><div class=card><h3>Top findings</h3>${F.slice(0,5).map((x,i)=>`<div class=row style="padding:4px 0">${chip(x.r.s)}<b>${x.r.t}</b><span class=mu>${esc(x.file)}:${x.line}</span>${fixLine(x)!=null?`<button onclick="openFix(${i})">Generate fix</button>`:''}</div>`).join('')||'<p class=mu>No findings.</p>'}</div>`:`<div class=card>No audit yet. Press Quick audit.</div>`)+
+`<div class=card><h3>Recent audits</h3>${hist.length?hist.map((h,i)=>({h,i})).reverse().slice(0,3).map(({h,i})=>`<div class=row style="padding:4px 0"><b>${esc(h.t)}</b><span>score ${h.s}</span><span class=mu>${h.n} findings</span><button onclick="rv=${i};tab='hist';render()">Open report</button></div>`).join(''):'<p class=mu>No audits yet.</p>'}</div><div class=card><h3>Infrastructure</h3><div class=row><span class=chip style="--c:var(--wn)">DEMO MODE</span><span>Node not connected — Demo environment.</span><button onclick="tab='infra';render()">Details</button></div></div>`};
+V.hist=()=>{if(rv!=null&&hist[rv]){const h=hist[rv];return`<div class=card><button onclick="rv=null;render()">Back to all audits</button><h3 style="margin-top:10px">Report from ${esc(h.t)}</h3><p>Score ${h.s}/100, ${h.n} findings, ${h.p} risk points.</p></div>`+h.R.map(x=>`<div class=card><div class=row>${chip(x.s)}<b>${esc(x.t)}</b><span class=mu>${x.id} · ${x.rid} · ${esc(x.loc)}</span></div></div>`).join('')+`<p class=mu>Read-only snapshot: rule, severity and location only. Code snippets are not stored.</p>`}
+return`<div class=card><h3>Audit history</h3>${hist.length?hist.map((h,i)=>({h,i})).reverse().map(({h,i})=>`<div class=row style="padding:6px 0;border-top:1px solid var(--bd)"><b>${esc(h.t)}</b><span>score ${h.s}</span><span class=mu>${h.n} findings</span><button onclick="rv=${i};render()">Open report</button></div>`).join(''):'<p class=mu>No audits yet. History is kept in memory for this session only.</p>'}</div>`};
+V.docs=()=>{const S=(t,b,o)=>`<details class=card ${o?'open':''}><summary><b>${t}</b></summary>${b}</details>`;
+return S('Getting started','<p>1. Open <b>Code scanner</b> and press <b>Run audit</b> on the sample project, or paste or upload your own file (js, ts, py, rs, go, txt; 200 KB max).</p><p>2. Review each finding, then press <b>Generate fix</b>.</p><p>3. Compare original and proposed code side by side. Nothing changes until you press <b>Accept fix</b>.</p><p>4. Copy or download the corrected file. The audit re-runs after each accepted fix.</p>',1)+
+S('Supported checks',RULES.map(r=>`<p>${chip(r.s)} <b>${r.t}</b> <span class=mu>(${r.id})</span>: ${r.a}</p>`).join('')+'<p class=mu>Hardcoded secrets (ZG001 to ZG004) are fixed by reading the value from an environment variable. Missing-environment-variable usage is covered through those rules rather than as a separate check. Rules are deterministic and context-checked, but static analysis cannot prove complete privacy or security.</p>')+
+S('Zcash privacy concepts','<p><b>Transparent addresses (t-addr)</b> work like Bitcoin: sender, receiver and amount are public.</p><p><b>Shielded addresses</b> (Sapling, Orchard) encrypt receivers, amounts and the 512-byte memo. Entering or leaving a shielded pool is still visible.</p><p><b>Unified addresses (ZIP-316)</b> bundle several receivers in one string.</p><p><b>Viewing keys</b> let someone read an account history without spending. Treat them as sensitive.</p><p><b>Metadata</b> such as timing, amounts at pool boundaries and network data can still identify activity.</p>')+
+S('Integration guide','<p>This build is one self-contained HTML file. All analysis runs in your browser, and submitted code is never executed or sent anywhere.</p><p>To reuse the engine, lift <span class=c>RULES</span>, <span class=c>scan()</span>, <span class=c>fixLine()</span> and <span class=c>zaddr()</span> into a module and feed it file contents, for example in CI.</p><p class=mu>Not included in this build: a server-side RPC proxy, live node monitoring and an optional AI remediation provider. These need a backend so credentials stay off the client.</p>')+
+S('API documentation','<p>This build exposes no HTTP API. The internal functions are:</p><pre>scan() -> [{ id, r (rule), file, line, code }]\nfixLine(finding) -> string | null\nzaddr(address) -> { st, f, kind, net } | { st, why }\natx(txid, metadataJson) -> analysis | { err }</pre><p class=mu>st is one of valid, invalid, unsupported, unknown.</p>')};
+const TABS={over:'Overview',audit:'Code scanner',fix:'Fix generator',addr:'Address analyzer',tx:'Transaction inspector',infra:'Infrastructure',hist:'Audit history',docs:'Docs'};
+function render(){$('#nav').innerHTML=Object.entries(TABS).map(([k,v])=>`<button class="${k==tab?'on':''}" onclick="tab='${k}';render();scrollTo(0,0)">${v}</button>`).join('');$('#main').innerHTML=V[tab]()}
+load();
+</script>
+</body>
+</html>
